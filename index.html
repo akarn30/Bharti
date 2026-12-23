@@ -36,6 +36,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#f4efe6;font-family:sy
     <button id="bLeft">Left</button>
     <button id="bRight">Right</button>
     <button id="bWalls">Low walls</button>
+    <button id="bWalk">Walk inside (human view)</button>
+    <p>Walk mode: WASD or arrow keys to move, drag to look, Esc to leave</p>
         <div id="legend"></div>
   </div>
 </div>
@@ -79,8 +81,8 @@ function baseScene() {
 }
 
 // Wall helper: records each wall's length so the low-wall toggle can resize it
-function makeWallTools(scene, T, wallMat, wallList) {
-  return function wallPx(wx, wz, x1, y1, x2, y2, mat = wallMat, h = H) {
+function makeWallTools(scene, T, wallMat, wallList, colliders) {
+  return function wallPx(wx, wz, x1, y1, x2, y2, mat = wallMat, h = H, solid = true) {
     const ax = wx(x1), az = wz(y1), bx = wx(x2), bz = wz(y2);
     const dx = bx - ax, dz = bz - az;
     const L = Math.hypot(dx, dz) + T;
@@ -90,6 +92,7 @@ function makeWallTools(scene, T, wallMat, wallList) {
     m.castShadow = m.receiveShadow = true;
     scene.add(m);
     if (mat === wallMat) wallList.push({ mesh: m, len: L });
+    if (solid) colliders.push({ ax, az, bx, bz });
     return { ax, az, bx, bz };
   };
 }
@@ -121,9 +124,11 @@ function buildOption1(scene) {
   const mItems = [0xe63946,0xf1c40f,0x2a9d8f,0x457b9d,0xf4a261,0xf5f5f5,0x9b5de5,0xf15bb5,0x8ecae6]
     .map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
   const wallList = [];
-  const wallPx = makeWallTools(scene, T, mWall, wallList);
+  const colliders = [];
+  const wallPx = makeWallTools(scene, T, mWall, wallList, colliders);
 
   function boxAt(cx, cz, w, d, h, mat, y0 = 0) {
+    if (y0 === 0) colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(cx, y0 + h / 2, cz);
     m.castShadow = m.receiveShadow = true;
@@ -134,7 +139,7 @@ function buildOption1(scene) {
     return boxAt(wx((x1 + x2) / 2), wz((y1 + y2) / 2), (x2 - x1) * S, (y2 - y1) * S, h, mat, y0);
   }
   function doorPx(x1, y1, x2, y2) {
-    const p = wallPx(wx, wz, x1, y1, x2, y2, mDoor, 2.2);
+    const p = wallPx(wx, wz, x1, y1, x2, y2, mDoor, 2.2, false);
     const dx = p.bx - p.ax, dz = p.bz - p.az;
     const head = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(dx, dz) + T, H - 2.2, T), mWall);
     head.position.set((p.ax + p.bx) / 2, 2.2 + (H - 2.2) / 2, (p.az + p.bz) / 2);
@@ -158,6 +163,7 @@ function buildOption1(scene) {
   function shelfRack(x1, y1, x2, y2, h) {
     const cx = wx((x1 + x2) / 2), cz = wz((y1 + y2) / 2);
     const w = (x2 - x1) * S, d = (y2 - y1) * S;
+    colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.04, h, 0.04), mRack);
       p.position.set(cx + sx * (w / 2 - 0.02), h / 2, cz + sz * (d / 2 - 0.02));
@@ -213,6 +219,7 @@ function buildOption1(scene) {
   const potAt = (x, y, r, hgt) => {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, hgt, 20), mPot);
     pot.position.set(wx(x), hgt / 2, wz(y));
+    colliders.push({ x0: wx(x) - r, x1: wx(x) + r, z0: wz(y) - r, z1: wz(y) + r });
     pot.castShadow = true;
     scene.add(pot);
   };
@@ -232,8 +239,11 @@ function buildOption1(scene) {
       back: [0, 6, -22], left: [-22, 6, 0], right: [22, 6, 0]
     },
     labelNodes: [],
+    colliders,
     hasExtras: false,
     legend: '<div><i style="background:#4caf50"></i>Shelf</div><div><i style="background:#1e88e5"></i>Door</div><div><i style="background:#7b1fa2"></i>Purple wall</div><div><i style="background:#d32f2f"></i>Billing counter</div><div><i style="background:#2e7d32;border-radius:50%"></i>Flower pot</div>',
+    startPos: [wx(800), wz(445)],
+    startPos: [wx(737), wz(250)],
     setWallH(h) { setWallHeight(wallList, h); },
     vrStart() { dolly.position.set(wx(800), 0, wz(445)); dolly.rotation.y = 0; }
   };
@@ -256,9 +266,11 @@ function buildOption2(scene) {
   const mItems = [0xe63946,0xf1c40f,0x2a9d8f,0x457b9d,0xf4a261,0xf5f5f5,0x9b5de5,0xf15bb5,0x8ecae6]
     .map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
   const wallList = [];
-  const wallPx = makeWallTools(scene, T, mWall, wallList);
+  const colliders = [];
+  const wallPx = makeWallTools(scene, T, mWall, wallList, colliders);
 
   function boxAt(cx, cz, w, d, h, mat, y0 = 0) {
+    if (y0 === 0) colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(cx, y0 + h / 2, cz);
     m.castShadow = m.receiveShadow = true;
@@ -269,7 +281,7 @@ function buildOption2(scene) {
     return boxAt(wx((x1 + x2) / 2), wz((y1 + y2) / 2), (x2 - x1) * S, (y2 - y1) * S, h, mat, y0);
   }
   function doorPx(x1, y1, x2, y2) {
-    const p = wallPx(wx, wz, x1, y1, x2, y2, mDoor, 2.2);
+    const p = wallPx(wx, wz, x1, y1, x2, y2, mDoor, 2.2, false);
     const dx = p.bx - p.ax, dz = p.bz - p.az;
     const head = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(dx, dz) + T, H - 2.2, T), mWall);
     head.position.set((p.ax + p.bx) / 2, 2.2 + (H - 2.2) / 2, (p.az + p.bz) / 2);
@@ -295,6 +307,7 @@ function buildOption2(scene) {
   function shelfRack(x1, y1, x2, y2, h) {
     const cx = wx((x1 + x2) / 2), cz = wz((y1 + y2) / 2);
     const w = (x2 - x1) * S, d = (y2 - y1) * S;
+    colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.04, h, 0.04), mRack);
       p.position.set(cx + sx * (w / 2 - 0.02), h / 2, cz + sz * (d / 2 - 0.02));
@@ -347,6 +360,7 @@ function buildOption2(scene) {
   [[922,378],[930,372],[924,390]].forEach(([x, y]) => {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.45, 20), mPot);
     pot.position.set(wx(x), 0.225, wz(y));
+    colliders.push({ x0: wx(x) - 0.15, x1: wx(x) + 0.15, z0: wz(y) - 0.15, z1: wz(y) + 0.15 });
     pot.castShadow = true;
     scene.add(pot);
   });
@@ -364,6 +378,7 @@ function buildOption2(scene) {
       back: [0, 6, -22], left: [-22, 6, 0], right: [22, 6, 0]
     },
     labelNodes: [],
+    colliders,
     hasExtras: false,
     legend: '<div><i style="background:#4caf50"></i>Shelf</div><div><i style="background:#1e88e5"></i>Door</div><div><i style="background:#d32f2f"></i>Billing counter</div><div><i style="background:#2e7d32;border-radius:50%"></i>Flower pot</div>',
     setWallH(h) { setWallHeight(wallList, h); },
@@ -393,6 +408,7 @@ function applyView(name) {
 }
 
 function showOption(id) {
+  setWalk(false);
   if (cur !== id) opts[cur].scene.remove(dolly);
   cur = id;
   const o = opts[id];
@@ -444,7 +460,6 @@ renderer.xr.addEventListener('sessionstart', () => opts[cur].vrStart());
 renderer.xr.addEventListener('sessionend', () => { dolly.position.set(0, 0, 0); dolly.rotation.y = 0; });
 
 // ---------- start ----------
-showOption('one');
 function resize() {
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
@@ -452,6 +467,81 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+
+
+// Collision: walls, racks, counter and pots block you; door openings stay open
+const BODY_R = 0.2;
+function blocked(x, z) {
+  for (const c of opts[cur].colliders) {
+    if (c.x0 !== undefined) {
+      if (x > c.x0 - BODY_R && x < c.x1 + BODY_R && z > c.z0 - BODY_R && z < c.z1 + BODY_R) return true;
+    } else {
+      const dx = c.bx - c.ax, dz = c.bz - c.az;
+      const L2 = dx * dx + dz * dz || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - c.ax) * dx + (z - c.az) * dz) / L2));
+      const px = c.ax + dx * t - x, pz = c.az + dz * t - z;
+      if (px * px + pz * pz < BODY_R * BODY_R) return true;
+    }
+  }
+  return false;
+}
+// Move the body by (dx, dz), one axis at a time so you can slide along walls
+function tryMove(dx, dz) {
+  const x = dolly.position.x, z = dolly.position.z;
+  if (!blocked(x + dx, z)) dolly.position.x = x + dx;
+  if (!blocked(dolly.position.x, z + dz)) dolly.position.z = z + dz;
+}
+
+// Walk inside: first-person view at human eye height (desktop), WASD/arrows to move, drag to look
+const walk = { on: false, yaw: 0, pitch: 0, drag: null, keys: {} };
+const EYE = 1.6;
+function setWalk(on) {
+  if (on === walk.on) return;
+  walk.on = on;
+  setOn('bWalk', on);
+  controls.enabled = !on;
+  if (on) {
+    const sp = opts[cur].startPos;
+    dolly.position.set(sp[0], 0, sp[1]);
+    dolly.rotation.y = 0;
+    walk.yaw = 0; walk.pitch = 0;
+    cam.position.set(0, EYE, 0);
+  } else {
+    dolly.position.set(0, 0, 0);
+    dolly.rotation.y = 0;
+    walk.drag = null;
+    applyView('angled');
+  }
+}
+let walkLast = performance.now();
+function walkUpdate() {
+  const now = performance.now(), dt = Math.min((now - walkLast) / 1000, 0.1);
+  walkLast = now;
+  const k = walk.keys;
+  const f = ((k.KeyW || k.ArrowUp) ? 1 : 0) - ((k.KeyS || k.ArrowDown) ? 1 : 0);
+  const r = ((k.KeyD || k.ArrowRight) ? 1 : 0) - ((k.KeyA || k.ArrowLeft) ? 1 : 0);
+  if (f || r) {
+    const sp = 1.4 * dt, sn = Math.sin(walk.yaw), cs = Math.cos(walk.yaw);
+    tryMove((-sn * f + cs * r) * sp, (-cs * f - sn * r) * sp);
+  }
+  cam.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
+}
+addEventListener('keydown', e => {
+  walk.keys[e.code] = true;
+  if (e.code === 'Escape' && walk.on) setWalk(false);
+});
+addEventListener('keyup', e => { walk.keys[e.code] = false; });
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (walk.on) walk.drag = { x: e.clientX, y: e.clientY };
+});
+addEventListener('pointerup', () => { walk.drag = null; });
+addEventListener('pointermove', e => {
+  if (!walk.on || !walk.drag) return;
+  walk.yaw -= (e.clientX - walk.drag.x) * 0.004;
+  walk.pitch = Math.max(-1.2, Math.min(1.2, walk.pitch - (e.clientY - walk.drag.y) * 0.004));
+  walk.drag = { x: e.clientX, y: e.clientY };
+});
+btn('bWalk').onclick = () => setWalk(!walk.on);
 
 // VR movement: left stick walks (relative to where you look), right stick turns
 const xrClock = new THREE.Clock();
@@ -473,8 +563,7 @@ function xrMove() {
       xrFwd.normalize();
       xrRight.crossVectors(xrFwd, UP).normalize();
       const speed = 1.6 * dt;
-      dolly.position.addScaledVector(xrFwd, -dead(ay) * speed);
-      dolly.position.addScaledVector(xrRight, dead(ax) * speed);
+      tryMove((-xrFwd.x * dead(ay) + xrRight.x * dead(ax)) * speed, (-xrFwd.z * dead(ay) + xrRight.z * dead(ax)) * speed);
     } else if (src.handedness === 'right') {
       dolly.rotation.y -= dead(ax) * 1.6 * dt;
     }
@@ -482,8 +571,9 @@ function xrMove() {
 }
 
 function tick() {
-  if (!renderer.xr.isPresenting) controls.update();
-  else xrMove();
+  if (renderer.xr.isPresenting) xrMove();
+  else if (walk.on) walkUpdate();
+  else controls.update();
   const o = opts[cur];
   if (false) { // labels removed for the sketch layouts
     const w = innerWidth, h = innerHeight;
@@ -496,6 +586,7 @@ function tick() {
   }
   renderer.render(o.scene, cam);
 }
+showOption('one');
 renderer.setAnimationLoop(tick);
 </script>
 </body>
